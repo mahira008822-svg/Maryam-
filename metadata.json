@@ -1,0 +1,6 @@
+{
+  "name": "BazaarHub — Multi-Shop E-Commerce & Smart Admin",
+  "description": "Multi-shop marketplace with fast customer login, separate per-shop admin portals, AI automatic product detail extraction from uploaded images, and live delivery tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,447 @@
+{
+  "shops": [
+    {
+      "id": "shop-101",
+      "shopCode": "SHOP101",
+      "pin": "1234",
+      "name": "Aarav Electronics & Living",
+      "ownerName": "Aarav Mehta",
+      "mobile": "9876543210",
+      "address": "Shop 14, Linking Road, Bandra West",
+      "city": "Mumbai",
+      "category": "Electronics & Home",
+      "tagline": "Curated audio, wearables & architectural lighting",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "shop-202",
+      "shopCode": "SHOP202",
+      "pin": "2222",
+      "name": "FreshBasket Artisanal Pantry",
+      "ownerName": "Neha Kulkarni",
+      "mobile": "9811122233",
+      "address": "Plot 8, 100 Feet Road, Indiranagar",
+      "city": "Bengaluru",
+      "category": "Grocery & Pantry",
+      "tagline": "Small-batch honey, organic teas & daily pantry staples",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "shop-303",
+      "shopCode": "SHOP303",
+      "pin": "3333",
+      "name": "Vastra Handloom Studio",
+      "ownerName": "Kabir Singhania",
+      "mobile": "9822033445",
+      "address": "22 Johari Bazaar, MI Road",
+      "city": "Jaipur",
+      "category": "Fashion",
+      "tagline": "Breathable handloom cotton-linen apparel",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    }
+  ],
+  "products": [
+    {
+      "id": "prod-1",
+      "shopId": "shop-101",
+      "name": "Studio ANC Wireless Headphones",
+      "category": "Electronics",
+      "price": 3499,
+      "description": "Matte charcoal over-ear headphones with hybrid active noise cancellation, memory foam cushions, and crisp studio acoustics.",
+      "brandOrMaterial": "Brushed Aluminum & Protein Leather",
+      "specs": [
+        "40-hour battery life",
+        "USB-C fast charging",
+        "Bluetooth 5.3 multipoint"
+      ],
+      "stock": 18,
+      "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "prod-2",
+      "shopId": "shop-101",
+      "name": "Apex Titanium Smartwatch",
+      "category": "Electronics",
+      "price": 4999,
+      "description": "Lightweight titanium-finish smartwatch with woven slate strap, heart-rate tracking, and bright all-day AMOLED display.",
+      "brandOrMaterial": "Titanium Alloy & Woven Nylon",
+      "specs": [
+        "7-day battery",
+        "5ATM water resistant",
+        "AMOLED always-on display"
+      ],
+      "stock": 14,
+      "imageUrl": "/src/assets/images/product_smartwatch_pro_1796584210146.jpg",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "prod-3",
+      "shopId": "shop-101",
+      "name": "Brushed Brass Architectural Desk Lamp",
+      "category": "Home & Living",
+      "price": 2799,
+      "description": "Warm directional task lamp with solid brushed brass stem and matte alabaster shade for study desks and bedside tables.",
+      "brandOrMaterial": "Brushed Brass & Matte Steel",
+      "specs": [
+        "Warm 3000K LED included",
+        "Adjustable swivel arm",
+        "Braided linen cord"
+      ],
+      "stock": 9,
+      "imageUrl": "/src/assets/images/product_brass_desk_lamp_1796584210824.jpg",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "prod-4",
+      "shopId": "shop-202",
+      "name": "Wildflower Honey & Chamomile Tea Duo",
+      "category": "Grocery",
+      "price": 649,
+      "description": "Unfiltered golden Himalayan wildflower honey paired with soothing whole-flower chamomile loose leaf tea in a ceramic caddy.",
+      "brandOrMaterial": "Raw Apiary Harvest",
+      "specs": [
+        "250g raw honey jar",
+        "80g chamomile tin",
+        "Zero added sugar"
+      ],
+      "stock": 32,
+      "imageUrl": "/src/assets/images/product_organic_honey_tea_1796584210922.jpg",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "prod-5",
+      "shopId": "shop-303",
+      "name": "Indigo Handloom Linen Overshirt",
+      "category": "Fashion",
+      "price": 1899,
+      "description": "Tailored breathable indigo overshirt woven by Jaipur artisans, finished with natural coconut-wood buttons and utility chest pocket.",
+      "brandOrMaterial": "100% Handloom Cotton-Linen",
+      "specs": [
+        "Pre-washed soft finish",
+        "Natural wood buttons",
+        "Sizes S to XL"
+      ],
+      "stock": 22,
+      "imageUrl": "/src/assets/images/product_linen_kurta_jacket_1796584210211.jpg",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    }
+  ],
+  "customers": [
+    {
+      "id": "cust-demo",
+      "name": "Rahul Sharma",
+      "mobile": "9123456789",
+      "address": "22 Palm Breeze, Pali Hill, Bandra West, Mumbai",
+      "createdAt": "2026-12-06T19:13:55.114Z"
+    },
+    {
+      "id": "cust-8e678dcb",
+      "name": "Amit Kumar",
+      "mobile": "9876512345",
+      "address": "99 MG Road, Camp, Pune",
+      "createdAt": "2026-12-06T19:24:35.315Z"
+    }
+  ],
+  "orders": [
+    {
+      "id": "ORD-1049",
+      "shopId": "shop-101",
+      "shopName": "Aarav Electronics & Living",
+      "shopMobile": "9876543210",
+      "shopAddress": "Shop 14, Linking Road, Bandra West, Mumbai",
+      "customerName": "Rahul Sharma",
+      "customerMobile": "9123456789",
+      "customerAddress": "22 Palm Breeze, Pali Hill, Bandra West, Mumbai",
+      "items": [
+        {
+          "productId": "prod-1",
+          "name": "Studio ANC Wireless Headphones",
+          "price": 3499,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg"
+        }
+      ],
+      "subtotal": 3499,
+      "deliveryFee": 0,
+      "total": 3499,
+      "paymentMethod": "COD",
+      "currentStage": "placed",
+      "currentLocation": "Aarav Electronics & Living, Mumbai",
+      "courierName": "Assigning Courier",
+      "courierMobile": "-",
+      "trackingHistory": [
+        {
+          "id": "trk-46ed37",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Order placed (Cash on Delivery). Waiting for shop confirmation.",
+          "updatedAt": "2026-12-06T19:34:15.308Z"
+        },
+        {
+          "id": "trk-9b8a3d",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Assigning Courier",
+          "courierMobile": "-",
+          "note": "Delivery address updated by customer to: 22 Palm Breeze, Pali Hill, Bandra West, Mumbai",
+          "updatedAt": "2026-12-06T19:34:40.457Z"
+        }
+      ],
+      "createdAt": "2026-12-06T19:34:15.308Z",
+      "updatedAt": "2026-12-06T19:34:40.457Z"
+    },
+    {
+      "id": "ORD-1048",
+      "shopId": "shop-101",
+      "shopName": "Aarav Electronics & Living",
+      "shopMobile": "9876543210",
+      "shopAddress": "Shop 14, Linking Road, Bandra West, Mumbai",
+      "customerName": "salim Khan",
+      "customerMobile": "7021542117",
+      "customerAddress": "07 Powai Mumbai Maharashtra 400072",
+      "items": [
+        {
+          "productId": "prod-1",
+          "name": "Studio ANC Wireless Headphones",
+          "price": 3499,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg"
+        }
+      ],
+      "subtotal": 3499,
+      "deliveryFee": 0,
+      "total": 3499,
+      "paymentMethod": "COD",
+      "currentStage": "placed",
+      "currentLocation": "Aarav Electronics & Living, Mumbai",
+      "courierName": "Assigning Courier",
+      "courierMobile": "-",
+      "trackingHistory": [
+        {
+          "id": "trk-cc56c3",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Order placed (Cash on Delivery). Waiting for shop confirmation.",
+          "updatedAt": "2026-12-06T19:31:07.730Z"
+        }
+      ],
+      "createdAt": "2026-12-06T19:31:07.730Z",
+      "updatedAt": "2026-12-06T19:31:07.730Z"
+    },
+    {
+      "id": "ORD-1047",
+      "shopId": "shop-101",
+      "shopName": "Aarav Electronics & Living",
+      "shopMobile": "9876543210",
+      "shopAddress": "Shop 14, Linking Road, Bandra West, Mumbai",
+      "customerName": "Amit Kumar",
+      "customerMobile": "9876512345",
+      "customerAddress": "99 MG Road, Camp, Pune",
+      "items": [
+        {
+          "productId": "prod-1",
+          "name": "Studio ANC Wireless Headphones",
+          "price": 3499,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg"
+        }
+      ],
+      "subtotal": 3499,
+      "deliveryFee": 0,
+      "total": 3499,
+      "paymentMethod": "COD",
+      "currentStage": "placed",
+      "currentLocation": "Aarav Electronics & Living, Mumbai",
+      "courierName": "Assigning Courier",
+      "courierMobile": "-",
+      "trackingHistory": [
+        {
+          "id": "trk-7e38cf",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Order placed (Cash on Delivery). Waiting for shop confirmation.",
+          "updatedAt": "2026-12-06T19:24:53.613Z"
+        },
+        {
+          "id": "trk-f7df30",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Assigning Courier",
+          "courierMobile": "-",
+          "note": "Delivery address updated by customer to: 99 MG Road, Camp, Pune",
+          "updatedAt": "2026-12-06T19:25:06.227Z"
+        }
+      ],
+      "createdAt": "2026-12-06T19:24:53.613Z",
+      "updatedAt": "2026-12-06T19:25:06.227Z"
+    },
+    {
+      "id": "ORD-1046",
+      "shopId": "shop-101",
+      "shopName": "Aarav Electronics & Living",
+      "shopMobile": "9876543210",
+      "shopAddress": "Shop 14, Linking Road, Bandra West, Mumbai",
+      "customerName": "Rahul Sharma",
+      "customerMobile": "9123456789",
+      "customerAddress": "Flat 402, Green Park Enclave, Bandra East, Mumbai",
+      "items": [
+        {
+          "productId": "prod-1",
+          "name": "Studio ANC Wireless Headphones",
+          "price": 3499,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg"
+        }
+      ],
+      "subtotal": 3499,
+      "deliveryFee": 0,
+      "total": 3499,
+      "paymentMethod": "COD",
+      "currentStage": "out_for_delivery",
+      "currentLocation": "Dadar West Hub, Mumbai",
+      "courierName": "Sanjay Patel",
+      "courierMobile": "9898989898",
+      "trackingHistory": [
+        {
+          "id": "trk-d0f325",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Mumbai",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Order placed (Cash on Delivery). Waiting for shop confirmation.",
+          "updatedAt": "2026-12-06T19:14:38.236Z"
+        },
+        {
+          "id": "trk-2d43e9",
+          "stage": "out_for_delivery",
+          "location": "Dadar West Hub, Mumbai",
+          "courierName": "Sanjay Patel",
+          "courierMobile": "9898989898",
+          "note": "Rider left Dadar hub, reaching in 15 mins",
+          "updatedAt": "2026-12-06T19:18:17.078Z"
+        }
+      ],
+      "createdAt": "2026-12-06T19:14:38.236Z",
+      "updatedAt": "2026-12-06T19:18:17.078Z"
+    },
+    {
+      "id": "ORD-1042",
+      "shopId": "shop-101",
+      "shopName": "Aarav Electronics & Living",
+      "shopMobile": "9876543210",
+      "shopAddress": "Shop 14, Linking Road, Bandra West, Mumbai",
+      "customerName": "Rahul Sharma",
+      "customerMobile": "9123456789",
+      "customerAddress": "Flat 402, Green Park Enclave, Bandra East, Mumbai",
+      "items": [
+        {
+          "productId": "prod-1",
+          "name": "Studio ANC Wireless Headphones",
+          "price": 3499,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_wireless_headphones_1796584208856.jpg"
+        }
+      ],
+      "subtotal": 3499,
+      "deliveryFee": 0,
+      "total": 3499,
+      "paymentMethod": "COD",
+      "currentStage": "out_for_delivery",
+      "currentLocation": "Bandra Kurla Complex Hub, Mumbai",
+      "courierName": "Ramesh Yadav",
+      "courierMobile": "9988776655",
+      "trackingHistory": [
+        {
+          "id": "trk-1",
+          "stage": "placed",
+          "location": "Aarav Electronics & Living, Bandra West",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Order confirmed via Cash on Delivery.",
+          "updatedAt": "2026-12-06T16:53:55.114Z"
+        },
+        {
+          "id": "trk-2",
+          "stage": "packed",
+          "location": "Aarav Electronics & Living, Bandra West",
+          "courierName": "Pending Assignment",
+          "courierMobile": "-",
+          "note": "Headphones tested and sealed with warranty card.",
+          "updatedAt": "2026-12-06T17:38:55.114Z"
+        },
+        {
+          "id": "trk-3",
+          "stage": "out_for_delivery",
+          "location": "Bandra Kurla Complex Hub, Mumbai",
+          "courierName": "Ramesh Yadav",
+          "courierMobile": "9988776655",
+          "note": "Rider left BKC hub, reaching Bandra East in 25 minutes.",
+          "updatedAt": "2026-12-06T18:55:55.114Z"
+        }
+      ],
+      "createdAt": "2026-12-06T16:48:55.114Z",
+      "updatedAt": "2026-12-06T18:55:55.114Z"
+    },
+    {
+      "id": "ORD-1043",
+      "shopId": "shop-202",
+      "shopName": "FreshBasket Artisanal Pantry",
+      "shopMobile": "9811122233",
+      "shopAddress": "Plot 8, 100 Feet Road, Indiranagar, Bengaluru",
+      "customerName": "Rahul Sharma",
+      "customerMobile": "9123456789",
+      "customerAddress": "Flat 402, Green Park Enclave, Bandra East, Mumbai",
+      "items": [
+        {
+          "productId": "prod-4",
+          "name": "Wildflower Honey & Chamomile Tea Duo",
+          "price": 649,
+          "quantity": 1,
+          "imageUrl": "/src/assets/images/product_organic_honey_tea_1796584210922.jpg"
+        }
+      ],
+      "subtotal": 649,
+      "deliveryFee": 49,
+      "total": 698,
+      "paymentMethod": "UPI",
+      "currentStage": "packed",
+      "currentLocation": "FreshBasket Packing Desk, Indiranagar",
+      "courierName": "Assigning Courier",
+      "courierMobile": "-",
+      "trackingHistory": [
+        {
+          "id": "trk-4",
+          "stage": "placed",
+          "location": "FreshBasket Artisanal Pantry, Indiranagar",
+          "courierName": "Pending",
+          "courierMobile": "-",
+          "note": "Order received by FreshBasket Mart.",
+          "updatedAt": "2026-12-06T18:13:55.114Z"
+        },
+        {
+          "id": "trk-5",
+          "stage": "packed",
+          "location": "FreshBasket Packing Desk, Indiranagar",
+          "courierName": "Pending",
+          "courierMobile": "-",
+          "note": "Glass jar bubble-wrapped and ready for pickup.",
+          "updatedAt": "2026-12-06T18:48:55.114Z"
+        }
+      ],
+      "createdAt": "2026-12-06T18:08:55.114Z",
+      "updatedAt": "2026-12-06T18:48:55.114Z"
+    }
+  ],
+  "sessions": {
+    "725c507e52cefec7ab634bd4e481fbfb8425c2d669a0e919": "shop-101",
+    "ebade56271b1f403bca66ab1d592b4f2be69b510b76e6255": "shop-101",
+    "4c5c73534dd85cbcdc83794515b4b604a7ab931d1eef0ef7": "shop-101"
+  }
+}
