@@ -3,7 +3,8 @@ export type DeliveryStage =
   | 'packed'
   | 'dispatched'
   | 'out_for_delivery'
-  | 'delivered';
+  | 'delivered'
+  | 'cancelled';
 
 export interface Shop {
   id: string;
@@ -30,6 +31,8 @@ export interface Product {
   specs: string[];
   stock: number;
   imageUrl: string;
+  image?: string;
+  photo?: string;
   createdAt: string;
 }
 
@@ -49,9 +52,12 @@ export interface CartItem {
 export interface OrderItem {
   productId: string;
   name: string;
+  category?: string;
   price: number;
   quantity: number;
   imageUrl: string;
+  image?: string;
+  photo?: string;
 }
 
 export interface TrackingUpdate {
@@ -83,6 +89,9 @@ export interface Order {
   courierName: string;
   courierMobile: string;
   trackingHistory: TrackingUpdate[];
+  cancellationReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: 'customer' | 'shop';
   createdAt: string;
   updatedAt: string;
 }

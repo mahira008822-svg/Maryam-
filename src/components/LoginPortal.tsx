@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { ArrowRight, Store, User, PlusCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Store, User, PlusCircle } from 'lucide-react';
 import type { CustomerProfile, Order, Product, Shop } from '../types/commerce';
+import { popNavHistory, pushNavHistory } from '../utils/commerce';
 import {
   loginCustomerFatafat,
   loginShopAdmin,
   registerNewShop,
 } from '../services/api';
-import { WelcomeHeroMascot } from './WelcomeMascot';
 
 interface LoginPortalProps {
   shops: Shop[];
+  portalView: 'customer' | 'admin';
+  initialShopCode?: string | null;
+  onPortalViewChange: (view: 'customer' | 'admin') => void;
   onCustomerLogin: (customer: CustomerProfile, orders: Order[]) => void;
   onShopAdminLogin: (payload: {
     token: string;
@@ -17,28 +20,66 @@ interface LoginPortalProps {
     products: Product[];
     orders: Order[];
   }) => void;
+  onQuickOpenAdmin?: () => void;
   onShopsUpdated: () => Promise<void>;
+  onBackToStorefront?: () => void;
 }
 
-type PortalTab = 'customer' | 'shop_login' | 'shop_register';
+type AdminPortalTab = 'shop_login' | 'shop_register';
 
 export function LoginPortal({
   shops,
+  portalView,
+  initialShopCode,
+  onPortalViewChange,
   onCustomerLogin,
   onShopAdminLogin,
+  onQuickOpenAdmin,
   onShopsUpdated,
+  onBackToStorefront,
 }: LoginPortalProps) {
-  const [activeTab, setActiveTab] = useState<PortalTab>('customer');
+  const normalizedInitialCode = initialShopCode?.trim().toUpperCase() || '';
+  const targetBranchShop = normalizedInitialCode
+    ? shops.find((s) => s.shopCode.toUpperCase() === normalizedInitialCode) ?? null
+    : null;
+  const [adminTab, setAdminTab] = useState<AdminPortalTab>('shop_login');
+  const [adminTabHistory, setAdminTabHistory] = useState<AdminPortalTab[]>(['shop_login']);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function switchAdminTab(next: AdminPortalTab) {
+    setAdminTab(next);
+    setAdminTabHistory((prev) => pushNavHistory(prev, next));
+    setError(null);
+  }
+
+  function handlePortalBack() {
+    if (portalView === 'admin') {
+      if (adminTabHistory.length > 1) {
+        const { previous, nextStack } = popNavHistory(adminTabHistory);
+        setAdminTabHistory(nextStack);
+        setAdminTab(previous ?? 'shop_login');
+        setError(null);
+        return;
+      }
+      setError(null);
+      if (onBackToStorefront) {
+        onBackToStorefront();
+      } else {
+        onPortalViewChange('customer');
+      }
+    }
+  }
 
   // Customer Fatafat Login state
   const [custName, setCustName] = useState('');
   const [custMobile, setCustMobile] = useState('');
 
   // Separate Shop Admin Login state
-  const [shopCode, setShopCode] = useState('SHOP101');
-  const [shopPin, setShopPin] = useState('1234');
+  const [shopCode, setShopCode] = useState(normalizedInitialCode || 'SHOP101');
+  const [shopPin, setShopPin] = useState(
+    normalizedInitialCode && normalizedInitialCode !== 'SHOP101' ? '' : '1234'
+  );
 
   // New Shop Registration state
   const [newShopName, setNewShopName] = useState('');
@@ -136,82 +177,114 @@ export function LoginPortal({
     }
   }
 
+  const isAdminPortal = portalView === 'admin';
+
   return (
     <div className="min-h-screen bg-[#FAF8F5] flex flex-col">
       <header className="border-b border-[#E6DFD3] bg-white/95">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
-          <span className="font-display text-xl font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0">
-            BazaarHub
-          </span>
-          <nav aria-label="Portal sections" className="hidden sm:flex items-center gap-6 text-sm font-medium text-zinc-600">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 sm:gap-6 px-4 sm:px-6 py-3 sm:py-4">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {onBackToStorefront && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (portalView === 'admin' && adminTabHistory.length > 1) {
+                    handlePortalBack();
+                  } else {
+                    setError(null);
+                    onBackToStorefront();
+                  }
+                }}
+                aria-label="Go back"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#DED7CB] bg-[#FAF8F5] text-zinc-800 hover:bg-[#F3EFE8] transition-colors shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                setActiveTab('customer');
                 setError(null);
+                if (onBackToStorefront && !isAdminPortal) {
+                  onBackToStorefront();
+                } else {
+                  onPortalViewChange('customer');
+                }
               }}
-              className={`whitespace-nowrap shrink-0 hover:text-zinc-900 transition-colors ${
-                activeTab === 'customer' ? 'text-zinc-900 font-semibold' : ''
-              }`}
+              className="font-display text-lg sm:text-xl font-bold tracking-tight text-zinc-900 whitespace-nowrap shrink-0 hover:text-[#C2410C] transition-colors"
             >
-              Customer Login
+              BazaarHub{isAdminPortal ? ' · Seller Admin' : ''}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('shop_login');
-                setError(null);
-              }}
-              className={`whitespace-nowrap shrink-0 hover:text-zinc-900 transition-colors ${
-                activeTab === 'shop_login' ? 'text-zinc-900 font-semibold' : ''
-              }`}
-            >
-              Shop Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('shop_register');
-                setError(null);
-              }}
-              className={`whitespace-nowrap shrink-0 hover:text-zinc-900 transition-colors ${
-                activeTab === 'shop_register' ? 'text-zinc-900 font-semibold' : ''
-              }`}
-            >
-              Register Shop
-            </button>
-          </nav>
-          <button
-            type="button"
-            onClick={handleQuickDemoCustomer}
-            disabled={loading}
-            className="rounded-lg bg-[#18181B] px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-          >
-            Instant Customer Demo
-          </button>
+          </div>
+
+          {isAdminPortal && (
+            <nav aria-label="Shop admin sections" className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-600">
+              <button
+                type="button"
+                onClick={() => switchAdminTab('shop_login')}
+                className={`whitespace-nowrap shrink-0 hover:text-zinc-900 transition-colors ${
+                  adminTab === 'shop_login' ? 'text-zinc-900 font-semibold' : ''
+                }`}
+              >
+                Shop Admin Login
+              </button>
+              <button
+                type="button"
+                onClick={() => switchAdminTab('shop_register')}
+                className={`whitespace-nowrap shrink-0 hover:text-zinc-900 transition-colors ${
+                  adminTab === 'shop_register' ? 'text-zinc-900 font-semibold' : ''
+                }`}
+              >
+                Register Shop
+              </button>
+            </nav>
+          )}
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdminPortal ? (
+              <button
+                type="button"
+                onClick={() => handleQuickShopPick('SHOP101', '1234')}
+                disabled={loading}
+                className="rounded-lg bg-[#18181B] px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-white hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                Demo Shop (SHOP101)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleQuickDemoCustomer}
+                disabled={loading}
+                className="rounded-lg bg-[#18181B] px-3 sm:px-4 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-white hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                Customer Demo
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-6 py-10">
-        <div className="grid w-full grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
-          {/* Left Hero + Mascot Welcome */}
-          <div className="lg:col-span-6 space-y-8">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 sm:px-6 py-6 sm:py-10 pb-20">
+        <div className="grid w-full grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+          {/* Left Hero + Mascot Welcome (below Auth Card on mobile so Switch Account & Admin options appear immediately) */}
+          <div className="order-2 lg:order-1 lg:col-span-6 space-y-6">
             <div className="space-y-4">
               <p className="text-xs font-semibold tracking-wide text-[#C2410C]">
-                LOCAL SHOPS · DIRECT DELIVERY
+                {isAdminPortal
+                  ? 'PRIVATE SELLER WORKSPACE · MULTI-SHOP'
+                  : 'LOCAL SHOPS · DIRECT DELIVERY'}
               </p>
               <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 text-balance leading-[1.1]">
-                Every local shop, one fast storefront.
+                {isAdminPortal
+                  ? 'Manage your shop catalog & live deliveries.'
+                  : 'Every local shop, one fast storefront.'}
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-zinc-600">
-                Customers sign in within seconds using their name and mobile number, then add or edit their delivery address when ordering. Each shop owner gets a separate, private admin panel with AI image auto-fill and full delivery control.
+                {isAdminPortal
+                  ? 'Each shop owner gets a separate, private admin workspace with 1-click AI product photo auto-fill, inventory edits, and 5-stage customer parcel tracking.'
+                  : 'Sign in within seconds using your name and mobile number, shop directly from trusted local stores, and add or edit your delivery address when ordering.'}
               </p>
             </div>
-
-            <WelcomeHeroMascot
-              greetingTitle="Welcome! Swagat Hai!"
-              greetingSubtitle="Namaste! Choose Customer Login for fast shopping, or Shop Admin to manage your store products and live parcel delivery."
-            />
 
             <div className="grid grid-cols-3 gap-4 border-t border-[#E6DFD3] pt-6">
               <div>
@@ -222,9 +295,11 @@ export function LoginPortal({
               </div>
               <div>
                 <p className="font-mono text-2xl font-semibold text-zinc-900 tabular-nums">
-                  1-Click
+                  {isAdminPortal ? '1-Click' : 'Fast'}
                 </p>
-                <p className="mt-0.5 text-xs text-zinc-500">AI Image Auto-Fill</p>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  {isAdminPortal ? 'AI Image Auto-Fill' : 'Fatafat Checkout'}
+                </p>
               </div>
               <div>
                 <p className="font-mono text-2xl font-semibold text-zinc-900 tabular-nums">
@@ -235,67 +310,48 @@ export function LoginPortal({
             </div>
           </div>
 
-          {/* Right Auth Card */}
-          <div className="lg:col-span-6">
-            <div className="rounded-2xl border border-[#E6DFD3] bg-white p-6 sm:p-8 shadow-sm">
-              {/* Role Tabs */}
-              <div
-                role="tablist"
-                aria-label="Login portal options"
-                className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3EFE8] p-1 mb-6"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'customer'}
-                  onClick={() => {
-                    setActiveTab('customer');
-                    setError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    activeTab === 'customer'
-                      ? 'bg-white text-zinc-900 shadow-sm'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  <User className="h-3.5 w-3.5 shrink-0" />
-                  Customer Login
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'shop_login'}
-                  onClick={() => {
-                    setActiveTab('shop_login');
-                    setError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    activeTab === 'shop_login'
-                      ? 'bg-white text-zinc-900 shadow-sm'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  <Store className="h-3.5 w-3.5 shrink-0" />
-                  Shop Admin
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'shop_register'}
-                  onClick={() => {
-                    setActiveTab('shop_register');
-                    setError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    activeTab === 'shop_register'
-                      ? 'bg-white text-zinc-900 shadow-sm'
-                      : 'text-zinc-600 hover:text-zinc-900'
-                  }`}
-                >
-                  <PlusCircle className="h-3.5 w-3.5 shrink-0" />
-                  New Shop
-                </button>
-              </div>
+          {/* Right Auth Card (first on mobile) */}
+          <div className="order-1 lg:order-2 lg:col-span-6">
+            <div className="rounded-2xl border border-[#E6DFD3] bg-white p-5 sm:p-8 shadow-sm">
+              {isAdminPortal && (
+                <>
+                  {/* Admin-Only Tabs */}
+                  <div
+                    role="tablist"
+                    aria-label="Shop admin portal options"
+                    className="grid grid-cols-2 gap-1 rounded-xl bg-[#F3EFE8] p-1 mb-5"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminTab === 'shop_login'}
+                      onClick={() => switchAdminTab('shop_login')}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        adminTab === 'shop_login'
+                          ? 'bg-white text-zinc-900 shadow-sm'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      <Store className="h-3.5 w-3.5 shrink-0" />
+                      Shop Admin Login
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminTab === 'shop_register'}
+                      onClick={() => switchAdminTab('shop_register')}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
+                        adminTab === 'shop_register'
+                          ? 'bg-white text-zinc-900 shadow-sm'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      <PlusCircle className="h-3.5 w-3.5 shrink-0" />
+                      New Shop
+                    </button>
+                  </div>
+                </>
+              )}
 
               {error && (
                 <div
@@ -306,9 +362,55 @@ export function LoginPortal({
                 </div>
               )}
 
-              {/* Tab 1: Customer Fatafat Login */}
-              {activeTab === 'customer' && (
+              {/* Quick Admin Access inside Switch Account — visible immediately above the fold */}
+              {!isAdminPortal && (
+                <div className="mb-5 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                      <Store className="h-3.5 w-3.5 text-[#C2410C]" />
+                      Admin Login / Open Admin
+                    </span>
+                    <span className="text-[11px] font-medium text-[#C2410C]">
+                      Shop &amp; Branch Owners
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {onQuickOpenAdmin && (
+                      <button
+                        type="button"
+                        onClick={onQuickOpenAdmin}
+                        disabled={loading}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#18181B] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 transition-colors disabled:opacity-60"
+                      >
+                        <Store className="h-3.5 w-3.5" />
+                        Open Admin Panel
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        onPortalViewChange('admin');
+                      }}
+                      disabled={loading}
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#DED7CB] bg-white px-3.5 py-2.5 text-xs font-semibold text-zinc-900 hover:border-[#C2410C] transition-colors disabled:opacity-60 ${
+                        onQuickOpenAdmin ? '' : 'sm:col-span-2'
+                      }`}
+                    >
+                      Shop Admin Login
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Customer-Only Login View */}
+              {!isAdminPortal && (
                 <form onSubmit={handleCustomerSubmit} className="space-y-4">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#C2410C]">
+                    <User className="h-3.5 w-3.5" />
+                    <span>CUSTOMER LOGIN</span>
+                  </div>
                   <div>
                     <h2 className="font-display text-xl font-semibold text-zinc-900">
                       Fast Customer Login
@@ -363,8 +465,8 @@ export function LoginPortal({
                     <ArrowRight className="h-4 w-4" />
                   </button>
 
-                  <div className="border-t border-[#EAE5DC] pt-4">
-                    <p className="text-xs text-zinc-500 mb-2">
+                  <div className="border-t border-[#EAE5DC] pt-4 space-y-2.5">
+                    <p className="text-xs text-zinc-500">
                       Want to preview existing live deliveries immediately?
                     </p>
                     <button
@@ -379,8 +481,8 @@ export function LoginPortal({
                 </form>
               )}
 
-              {/* Tab 2: Separate Shop Admin Login */}
-              {activeTab === 'shop_login' && (
+              {/* Separate Shop Admin Login */}
+              {isAdminPortal && adminTab === 'shop_login' && (
                 <form onSubmit={handleShopLoginSubmit} className="space-y-4">
                   <div>
                     <h2 className="font-display text-xl font-semibold text-zinc-900">
@@ -390,6 +492,18 @@ export function LoginPortal({
                       Each shop has its own private login to manage products, AI photo uploads, and customer delivery tracking.
                     </p>
                   </div>
+
+                  {normalizedInitialCode && (
+                    <div className="rounded-xl border border-orange-200 bg-orange-50/70 px-3.5 py-2.5 text-xs text-zinc-800">
+                      <span className="font-semibold text-[#C2410C]">
+                        Dedicated Shop Link:
+                      </span>{' '}
+                      {targetBranchShop
+                        ? `${targetBranchShop.name} (${targetBranchShop.shopCode})`
+                        : normalizedInitialCode}{' '}
+                      — enter your Shop PIN to open this workspace.
+                    </div>
+                  )}
 
                   <div>
                     <label
@@ -486,7 +600,7 @@ export function LoginPortal({
               )}
 
               {/* Tab 3: Register New Shop */}
-              {activeTab === 'shop_register' && (
+              {isAdminPortal && adminTab === 'shop_register' && (
                 <form onSubmit={handleRegisterShopSubmit} className="space-y-3.5">
                   <div>
                     <h2 className="font-display text-xl font-semibold text-zinc-900">
@@ -661,6 +775,27 @@ export function LoginPortal({
           </div>
         </div>
       </main>
+
+      {!isAdminPortal && (
+        <footer className="border-t border-[#E6DFD3] bg-white/80 px-4 sm:px-6 py-4">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-xs text-zinc-500">
+            <span>BazaarHub Local Marketplace</span>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                switchAdminTab('shop_login');
+                onPortalViewChange('admin');
+              }}
+              className="inline-flex items-center gap-1.5 font-semibold text-zinc-700 hover:text-[#C2410C] transition-colors"
+            >
+              <Store className="h-3.5 w-3.5" />
+              Shop Owner Portal
+              <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

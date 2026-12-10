@@ -58,6 +58,18 @@ export async function updateOrderDeliveryAddress(
   });
 }
 
+export async function cancelCustomerOrder(
+  orderId: string,
+  customerMobile: string,
+  reason: string
+): Promise<{ order: Order }> {
+  return requestJson(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerMobile, reason }),
+  });
+}
+
 export async function fetchCustomerOrders(mobile: string): Promise<{ orders: Order[] }> {
   return requestJson(`/api/orders/customer/${encodeURIComponent(mobile)}`);
 }
@@ -126,7 +138,7 @@ export async function updateShopProfile(
 
 export async function analyzeProductImageWithAI(
   token: string,
-  payload: { imageBase64: string; mimeType: string }
+  payload: { imageBase64: string; mimeType: string; fileName?: string }
 ): Promise<{ imageUrl: string; extracted: ExtractedProductDetails }> {
   return requestJson('/api/ai/analyze-product-image', {
     method: 'POST',
@@ -164,6 +176,36 @@ export async function createShopProduct(
   });
 }
 
+export async function updateShopProduct(
+  shopId: string,
+  token: string,
+  productId: string,
+  payload: {
+    name: string;
+    category: string;
+    price: number;
+    description: string;
+    brandOrMaterial: string;
+    specs: string[];
+    stock: number;
+    imageUrl?: string;
+    imageBase64?: string;
+    mimeType?: string;
+  }
+): Promise<{ product: Product }> {
+  return requestJson(
+    `/api/admin/shops/${encodeURIComponent(shopId)}/products/${encodeURIComponent(productId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-shop-token': token,
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
 export async function deleteShopProduct(
   shopId: string,
   token: string,
@@ -183,9 +225,29 @@ export async function placeCustomerOrder(payload: {
   customerMobile: string;
   customerAddress: string;
   paymentMethod: 'COD' | 'UPI';
-  items: Array<{ productId: string; quantity: number }>;
+  items: Array<{
+    productId: string;
+    name?: string;
+    imageUrl?: string;
+    image?: string;
+    photo?: string;
+    quantity: number;
+    productSnapshot?: Product;
+    shopSnapshot?: Shop;
+  }>;
 }): Promise<{ orders: Order[] }> {
   return requestJson('/api/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function restoreMarketplaceItems(payload: {
+  shops: Shop[];
+  products: Product[];
+}): Promise<{ restoredShops: number; restoredProducts: number }> {
+  return requestJson('/api/marketplace/restore', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

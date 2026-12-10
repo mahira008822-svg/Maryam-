@@ -16,11 +16,20 @@ import {
   DELIVERY_STAGES,
   FREE_DELIVERY_THRESHOLD,
   STANDARD_DELIVERY_FEE,
+  canCancelOrder,
   canEditOrderAddress,
+  inferProductDetailsFromPhoto,
   normalizeMobile,
-  validateCustomerInput,
+  normalizeProductCategory,
+  pickValidImageUrl,
+  sanitizeExtractedProductName,
+  shouldHealProductImage,
+  shouldInlineProductImageData,
+  validateCancelOrderInput,
+  validateCheckoutMobile,
   validateCustomerLoginInput,
   validateDeliveryAddress,
+  validateOrderCheckoutInput,
   validateShopRegistration,
 } from './src/utils/commerce';
 
@@ -180,6 +189,7 @@ function createSeedState(): DatabaseState {
         {
           productId: 'prod-1',
           name: 'Studio ANC Wireless Headphones',
+          category: 'Electronics',
           price: 3499,
           quantity: 1,
           imageUrl: '/src/assets/images/product_wireless_headphones_1796584208856.jpg',
@@ -238,6 +248,7 @@ function createSeedState(): DatabaseState {
         {
           productId: 'prod-4',
           name: 'Wildflower Honey & Chamomile Tea Duo',
+          category: 'Grocery',
           price: 649,
           quantity: 1,
           imageUrl: '/src/assets/images/product_organic_honey_tea_1796584210922.jpg',
@@ -285,6 +296,24 @@ function createSeedState(): DatabaseState {
   };
 }
 
+function isLocalUploadPresent(url: string): boolean {
+  const clean = url.trim();
+  if (!clean.startsWith('/uploads/') && !clean.startsWith('/api/uploads/')) {
+    return true;
+  }
+  const filename = path.basename(clean.split('?')[0]);
+  return Boolean(filename) && fs.existsSync(path.join(UPLOADS_DIR, filename));
+}
+
+function normalizeNameKey(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function loadDb(): DatabaseState {
   if (!fs.existsSync(DB_PATH)) {
     const seed = createSeedState();
@@ -294,11 +323,83 @@ function loadDb(): DatabaseState {
   try {
     const raw = fs.readFileSync(DB_PATH, 'utf-8');
     const parsed = JSON.parse(raw) as DatabaseState;
+    const rawProducts = parsed.products ?? [];
+
+    // Build lookup preferring inline/static or disk-present images by name
+    const workingImgByName = new Map<string, string>();
+    for (const p of rawProducts) {
+      const candidate = pickValidImageUrl(p.imageUrl, p.image, p.photo);
+      if (!candidate || !isLocalUploadPresent(candidate)) continue;
+      const key = normalizeNameKey(p.name ?? '');
+      if (!key) continue;
+      const existing = workingImgByName.get(key);
+      if (!existing || (candidate.startsWith('data:image/') && !existing.startsWith('data:image/'))) {
+        workingImgByName.set(key, candidate);
+      }
+    }
+
+    const products = rawProducts.map((p) => {
+      const current = pickValidImageUrl(p.imageUrl, p.image, p.photo);
+      if (current && isLocalUploadPresent(current)) {
+        return current === p.imageUrl ? p : { ...p, imageUrl: current };
+      }
+      const healed = workingImgByName.get(normalizeNameKey(p.name ?? '')) || '';
+      return healed ? { ...p, imageUrl: healed } : { ...p, imageUrl: current || p.imageUrl || '' };
+    });
+
+    const prodById = new Map(products.map((p) => [p.id, p]));
+    const prodByName = new Map<string, Product>();
+    for (const p of products) {
+      const key = normalizeNameKey(p.name ?? '');
+      if (!key) continue;
+      const existing = prodByName.get(key);
+      const img = pickValidImageUrl(p.imageUrl, p.image, p.photo);
+      const existingImg = existing
+        ? pickValidImageUrl(existing.imageUrl, existing.image, existing.photo)
+        : '';
+      if (!existing || (img && isLocalUploadPresent(img) && (!existingImg || !isLocalUploadPresent(existingImg)))) {
+        prodByName.set(key, p);
+      }
+    }
+
+    const orders = (parsed.orders ?? []).map((o) => ({
+      ...o,
+      items: (o.items ?? []).map((item) => {
+        const prod =
+          prodById.get(item.productId) ??
+          prodByName.get(normalizeNameKey(item.name ?? ''));
+        const prodImg = prod
+          ? pickValidImageUrl(prod.imageUrl, prod.image, prod.photo)
+          : '';
+        const itemImg = pickValidImageUrl(item.imageUrl, item.image, item.photo);
+        const itemImgUsable = Boolean(itemImg) && isLocalUploadPresent(itemImg);
+        const prodImgUsable = Boolean(prodImg) && isLocalUploadPresent(prodImg);
+
+        let hydratedImage = itemImg;
+        if (!itemImgUsable && prodImgUsable) {
+          hydratedImage = prodImg;
+        } else if (
+          (itemImg.startsWith('/uploads/') || itemImg.startsWith('/api/uploads/')) &&
+          prodImg.startsWith('data:image/')
+        ) {
+          hydratedImage = prodImg;
+        } else if (!hydratedImage) {
+          hydratedImage = prodImg;
+        }
+
+        return {
+          ...item,
+          category: item.category || prod?.category || 'General',
+          imageUrl: hydratedImage,
+          ...(hydratedImage ? { image: hydratedImage, photo: hydratedImage } : {}),
+        };
+      }),
+    }));
     return {
       shops: parsed.shops ?? [],
-      products: parsed.products ?? [],
+      products,
       customers: parsed.customers ?? [],
-      orders: parsed.orders ?? [],
+      orders,
       sessions: parsed.sessions ?? {},
     };
   } catch {
@@ -335,6 +436,18 @@ function saveBase64Upload(base64Data: string, mimeType: string): string {
   return `/uploads/${filename}`;
 }
 
+function resolveDurableProductImage(rawInput: string, mimeType: string): string {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return '';
+  const dataUri = trimmed.startsWith('data:')
+    ? trimmed
+    : `data:${mimeType || 'image/jpeg'};base64,${trimmed}`;
+  if (shouldInlineProductImageData(dataUri)) {
+    return dataUri;
+  }
+  return saveBase64Upload(trimmed, mimeType);
+}
+
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -362,6 +475,77 @@ async function startServer() {
       shops: db.shops.map(publicShop),
       products: db.products,
     });
+  });
+
+  // Restore locally saved shops & products if server container restarted
+  app.post('/api/marketplace/restore', (req, res) => {
+    const incomingShops = Array.isArray(req.body?.shops) ? req.body.shops : [];
+    const incomingProducts = Array.isArray(req.body?.products) ? req.body.products : [];
+    const db = loadDb();
+    let restoredShops = 0;
+    let restoredProducts = 0;
+
+    for (const rawShop of incomingShops) {
+      if (!rawShop?.id || !rawShop?.name) continue;
+      if (!db.shops.some((s) => s.id === rawShop.id)) {
+        db.shops.push({
+          id: String(rawShop.id),
+          shopCode: String(rawShop.shopCode || `SHOP${101 + db.shops.length * 101}`),
+          pin: '1234',
+          name: String(rawShop.name).trim(),
+          ownerName: String(rawShop.ownerName || 'Branch Manager').trim(),
+          mobile: normalizeMobile(String(rawShop.mobile || '9876543210')) || '9876543210',
+          address: String(rawShop.address || 'Local Branch').trim(),
+          city: String(rawShop.city || 'India').trim(),
+          category: String(rawShop.category || 'General Retail').trim(),
+          tagline: String(rawShop.tagline || 'Independent Shop Branch').trim(),
+          createdAt: String(rawShop.createdAt || new Date().toISOString()),
+        });
+        restoredShops++;
+      }
+    }
+
+    for (const rawProd of incomingProducts) {
+      if (
+        !rawProd?.id ||
+        !rawProd?.shopId ||
+        !rawProd?.name ||
+        !(Number(rawProd.price) > 0)
+      ) {
+        continue;
+      }
+      const incomingImageUrl = String(rawProd.imageUrl || '').trim();
+      const existingIdx = db.products.findIndex((p) => p.id === rawProd.id);
+      if (existingIdx < 0) {
+        db.products.unshift({
+          id: String(rawProd.id),
+          shopId: String(rawProd.shopId),
+          name: String(rawProd.name).trim(),
+          category: normalizeProductCategory(String(rawProd.category || '')) || 'Accessories',
+          price: Math.round(Number(rawProd.price)),
+          description: String(rawProd.description || '').trim(),
+          brandOrMaterial: String(rawProd.brandOrMaterial || 'Local Quality').trim(),
+          specs: Array.isArray(rawProd.specs) ? rawProd.specs.map(String) : [],
+          stock: Math.max(0, Math.round(Number(rawProd.stock) || 15)),
+          imageUrl: incomingImageUrl,
+          createdAt: String(rawProd.createdAt || new Date().toISOString()),
+        });
+        restoredProducts++;
+      } else if (
+        shouldHealProductImage(db.products[existingIdx].imageUrl, incomingImageUrl)
+      ) {
+        db.products[existingIdx] = {
+          ...db.products[existingIdx],
+          imageUrl: incomingImageUrl,
+        };
+        restoredProducts++;
+      }
+    }
+
+    if (restoredShops > 0 || restoredProducts > 0) {
+      saveDb(db);
+    }
+    res.json({ restoredShops, restoredProducts });
   });
 
   // Fast ("Fatafat") Customer Login — only Name + Mobile required
@@ -607,6 +791,7 @@ async function startServer() {
 
     const imageBase64 = String(req.body?.imageBase64 ?? '');
     const mimeType = String(req.body?.mimeType ?? 'image/jpeg');
+    const fileName = String(req.body?.fileName ?? '');
     if (!imageBase64) {
       res.status(400).json({ error: 'Image file data is required.' });
       return;
@@ -615,91 +800,121 @@ async function startServer() {
     const cleanBase64 = imageBase64.includes(',')
       ? imageBase64.split(',')[1]
       : imageBase64;
-    const savedImageUrl = saveBase64Upload(cleanBase64, mimeType);
+    const savedImageUrl = resolveDurableProductImage(imageBase64, mimeType);
+    const smartFallback = inferProductDetailsFromPhoto({ fileName, mimeType });
 
     const ai = getGeminiClient();
     if (!ai) {
       res.status(503).json({
-        error: 'Gemini API key is not configured on the server. Check Settings > Secrets.',
         imageUrl: savedImageUrl,
+        error: 'Gemini API key is not configured on the server. Please enter product details manually.',
       });
       return;
     }
 
-    try {
-      const geminiPromise = ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: cleanBase64,
+    const promptText =
+      'Analyze this product photo for an Indian e-commerce marketplace. Read any visible brand name, label, packaging text, or product type carefully from the image. Extract realistic, accurate e-commerce listing details: exact product name (including brand/variant visible on pack), best matching category (choose strictly one of: TV, Mobile, Mobile Charger, Electronics, Fashion, Grocery, Home & Living, Beauty, Accessories), estimated fair market price in INR (integer), clear 2-sentence product description, brand or primary material, 3 concise key feature specs, and suggested stock count.';
+
+    const modelsToTry: Array<{ model: string; useThinking: boolean; timeoutMs: number }> = [
+      { model: 'gemini-4-hydrogen', useThinking: true, timeoutMs: 6000 },
+      { model: 'gemini-3.5-flash-lite', useThinking: false, timeoutMs: 12000 },
+    ];
+
+    let lastReason = 'AI image analysis unavailable right now.';
+    for (const candidate of modelsToTry) {
+      try {
+        const geminiPromise = ai.models.generateContent({
+          model: candidate.model,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: cleanBase64,
+                },
               },
-            },
-            {
-              text: 'Analyze this product photo for an Indian e-commerce marketplace. Extract realistic, accurate e-commerce listing details: product name, best matching category (choose one of: Electronics, Fashion, Grocery, Home & Living, Beauty, Accessories), estimated fair market price in INR (integer), clear 2-sentence product description, brand or primary material, 3 concise key feature specs, and suggested stock count.',
-            },
-          ],
-        },
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              name: { type: Type.STRING },
-              category: { type: Type.STRING },
-              price: { type: Type.INTEGER },
-              description: { type: Type.STRING },
-              brandOrMaterial: { type: Type.STRING },
-              specs: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              stock: { type: Type.INTEGER },
-            },
-            required: [
-              'name',
-              'category',
-              'price',
-              'description',
-              'brandOrMaterial',
-              'specs',
-              'stock',
+              { text: promptText },
             ],
           },
-        },
-      });
+          config: {
+            ...(candidate.useThinking
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                category: { type: Type.STRING },
+                price: { type: Type.INTEGER },
+                description: { type: Type.STRING },
+                brandOrMaterial: { type: Type.STRING },
+                specs: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                },
+                stock: { type: Type.INTEGER },
+              },
+              required: [
+                'name',
+                'category',
+                'price',
+                'description',
+                'brandOrMaterial',
+                'specs',
+                'stock',
+              ],
+            },
+          },
+        });
 
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('AI vision request timed out after 20s')), 20000)
-      );
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`AI vision request timed out on ${candidate.model}`)),
+            candidate.timeoutMs
+          )
+        );
 
-      const response = await Promise.race([geminiPromise, timeoutPromise]);
+        const response = await Promise.race([geminiPromise, timeoutPromise]);
+        const rawText = (response.text ?? '{}').trim();
+        const jsonBody = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(jsonBody);
 
-      const parsed = JSON.parse((response.text ?? '{}').trim());
-      res.json({
-        imageUrl: savedImageUrl,
-        extracted: {
-          name: String(parsed.name || 'New Shop Product'),
-          category: String(parsed.category || 'Accessories'),
-          price: Math.max(49, Number(parsed.price) || 499),
-          description: String(parsed.description || 'Quality product available for fast local delivery.'),
-          brandOrMaterial: String(parsed.brandOrMaterial || 'Standard Quality'),
-          specs: Array.isArray(parsed.specs) ? parsed.specs.slice(0, 4).map(String) : ['Verified Quality'],
-          stock: Math.max(1, Number(parsed.stock) || 15),
-        },
-      });
-    } catch (error) {
-      console.error('Gemini Vision product extraction error:', error);
-      const message =
-        error instanceof Error ? error.message : 'Failed to analyze image with Gemini AI.';
-      res.status(502).json({
-        error: `AI image analysis failed: ${message}`,
-        imageUrl: savedImageUrl,
-      });
+        const cleanCategory =
+          normalizeProductCategory(String(parsed.category || '')) || smartFallback.category;
+        const cleanName = sanitizeExtractedProductName(
+          String(parsed.name || ''),
+          smartFallback.name
+        );
+
+        res.json({
+          imageUrl: savedImageUrl,
+          extracted: {
+            name: cleanName,
+            category: cleanCategory,
+            price: Math.max(10, Number(parsed.price) || smartFallback.price),
+            description: String(parsed.description || smartFallback.description),
+            brandOrMaterial: String(parsed.brandOrMaterial || smartFallback.brandOrMaterial),
+            specs: Array.isArray(parsed.specs)
+              ? parsed.specs.slice(0, 4).map(String)
+              : smartFallback.specs,
+            stock: Math.max(1, Number(parsed.stock) || smartFallback.stock),
+          },
+          source: 'gemini-vision',
+          modelUsed: candidate.model,
+        });
+        return;
+      } catch (error) {
+        lastReason = error instanceof Error ? error.message : String(error);
+        console.warn(`Gemini Vision attempt failed (${candidate.model}):`, lastReason);
+      }
     }
+
+    res.status(503).json({
+      imageUrl: savedImageUrl,
+      error: 'Auto image recognition is temporarily busy. Please try again or enter the product name and category manually.',
+      details: lastReason,
+    });
   });
 
   // Add Product to Shop
@@ -722,15 +937,21 @@ async function startServer() {
       return;
     }
 
+    const normalizedCategory = normalizeProductCategory(String(category ?? ''));
+    if (!normalizedCategory) {
+      res.status(400).json({ error: 'Please select a product category.' });
+      return;
+    }
+
     let finalImageUrl = String(imageUrl ?? '').trim();
-    if (!finalImageUrl && imageBase64) {
-      finalImageUrl = saveBase64Upload(
+    if (imageBase64 && String(imageBase64).trim()) {
+      finalImageUrl = resolveDurableProductImage(
         String(imageBase64),
         String(mimeType || 'image/jpeg')
       );
     }
     if (!finalImageUrl) {
-      res.status(400).json({ error: 'Please upload a product image.' });
+      res.status(400).json({ error: 'Please upload or provide a product image.' });
       return;
     }
 
@@ -739,7 +960,7 @@ async function startServer() {
       id: `prod-${crypto.randomBytes(4).toString('hex')}`,
       shopId: req.params.shopId,
       name: String(name).trim(),
-      category: String(category || 'Accessories').trim(),
+      category: normalizedCategory,
       price: Math.round(Number(price)),
       description: String(description || '').trim(),
       brandOrMaterial: String(brandOrMaterial || 'Local Craft').trim(),
@@ -758,6 +979,96 @@ async function startServer() {
     saveDb(db);
     res.status(201).json({ product });
   });
+
+  // Update / Correct Existing Shop Product
+  app.patch(
+    '/api/admin/shops/:shopId/products/:productId',
+    requireShopAuth,
+    (req, res) => {
+      const db = loadDb();
+      const idx = db.products.findIndex(
+        (p) => p.id === req.params.productId && p.shopId === req.params.shopId
+      );
+      if (idx < 0) {
+        res.status(404).json({ error: 'Product not found in this shop.' });
+        return;
+      }
+
+      const current = db.products[idx];
+      const {
+        name,
+        category,
+        price,
+        description,
+        brandOrMaterial,
+        specs,
+        stock,
+        imageUrl,
+        imageBase64,
+        mimeType,
+      } = req.body ?? {};
+
+      const nextName = String(name ?? current.name).trim();
+      const nextPrice =
+        price !== undefined ? Math.round(Number(price)) : current.price;
+
+      if (nextName.length < 2 || !Number.isFinite(nextPrice) || nextPrice <= 0) {
+        res
+          .status(400)
+          .json({ error: 'Valid product name and positive price are required.' });
+        return;
+      }
+
+      let nextImageUrl = current.imageUrl;
+      if (imageBase64 && String(imageBase64).trim()) {
+        nextImageUrl = resolveDurableProductImage(
+          String(imageBase64),
+          String(mimeType || 'image/jpeg')
+        );
+      } else if (imageUrl && String(imageUrl).trim()) {
+        nextImageUrl = String(imageUrl).trim();
+      }
+
+      const nextStock =
+        stock !== undefined
+          ? Math.max(0, Math.round(Number(stock) || 0))
+          : current.stock;
+
+      const nextSpecs =
+        specs === undefined
+          ? current.specs
+          : Array.isArray(specs)
+          ? specs.map((s) => String(s).trim()).filter(Boolean)
+          : String(specs)
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+      db.products[idx] = {
+        ...current,
+        name: nextName,
+        category:
+          category !== undefined
+            ? normalizeProductCategory(String(category)) || current.category
+            : current.category,
+        price: nextPrice,
+        description:
+          description !== undefined
+            ? String(description).trim()
+            : current.description,
+        brandOrMaterial:
+          brandOrMaterial !== undefined
+            ? String(brandOrMaterial).trim() || 'Local Craft'
+            : current.brandOrMaterial,
+        specs: nextSpecs,
+        stock: nextStock,
+        imageUrl: nextImageUrl,
+      };
+
+      saveDb(db);
+      res.json({ product: db.products[idx] });
+    }
+  );
 
   // Delete Product
   app.delete(
@@ -778,34 +1089,116 @@ async function startServer() {
     }
   );
 
-  // Place Order (from Customer Checkout — automatically creates per-shop orders)
+  // Place Order (from Customer Checkout — automatically creates per-shop orders without requiring mobile)
   app.post('/api/orders', (req, res) => {
     const { customerName, customerMobile, customerAddress, items, paymentMethod } =
       req.body ?? {};
-    const validation = validateCustomerInput({
+    const validation = validateOrderCheckoutInput({
       name: String(customerName ?? ''),
-      mobile: String(customerMobile ?? ''),
       address: String(customerAddress ?? ''),
     });
 
-    if (!validation.valid || !validation.normalizedMobile) {
+    if (!validation.valid || !validation.trimmedName || !validation.trimmedAddress) {
       res.status(400).json({ error: validation.error });
       return;
     }
+    const mobileCheck = validateCheckoutMobile(
+      String(customerMobile ?? ''),
+      false
+    );
+    if (!mobileCheck.valid) {
+      res.status(400).json({ error: mobileCheck.error });
+      return;
+    }
+    const normalizedMobile = mobileCheck.normalizedMobile;
     if (!Array.isArray(items) || items.length === 0) {
       res.status(400).json({ error: 'Your cart is empty.' });
       return;
     }
 
     const db = loadDb();
-    const grouped: Record<string, Array<{ product: Product; quantity: number }>> = {};
+    let dbMutated = false;
+    const grouped: Record<
+      string,
+      Array<{ product: Product; quantity: number; itemImageUrl: string }>
+    > = {};
 
     for (const rawItem of items) {
-      const product = db.products.find((p) => p.id === rawItem.productId);
+      let product =
+        db.products.find((p) => p.id === rawItem.productId) ??
+        (rawItem.name
+          ? db.products.find(
+              (p) =>
+                normalizeNameKey(p.name) === normalizeNameKey(String(rawItem.name))
+            )
+          : undefined);
       const quantity = Math.max(1, Math.round(Number(rawItem.quantity) || 1));
+      const rawItemImg = pickValidImageUrl(
+        rawItem.imageUrl,
+        rawItem.image,
+        rawItem.photo,
+        rawItem.productSnapshot?.imageUrl,
+        rawItem.productSnapshot?.image,
+        rawItem.productSnapshot?.photo
+      );
+
+      if (!product && rawItem.productSnapshot?.id && rawItem.productSnapshot?.name && Number(rawItem.productSnapshot.price) > 0) {
+        const snap = rawItem.productSnapshot as Product;
+        if (rawItem.shopSnapshot?.id && !db.shops.some((s) => s.id === rawItem.shopSnapshot.id)) {
+          const shopSnap = rawItem.shopSnapshot as Shop;
+          db.shops.push({
+            ...shopSnap,
+            pin: '1234',
+          });
+        }
+        product = {
+          id: String(snap.id),
+          shopId: String(snap.shopId),
+          name: String(snap.name).trim(),
+          category: normalizeProductCategory(String(snap.category || '')) || 'Accessories',
+          price: Math.round(Number(snap.price)),
+          description: String(snap.description || '').trim(),
+          brandOrMaterial: String(snap.brandOrMaterial || 'Local Quality').trim(),
+          specs: Array.isArray(snap.specs) ? snap.specs.map(String) : [],
+          stock: Math.max(1, Math.round(Number(snap.stock) || 15)),
+          imageUrl: rawItemImg || String(snap.imageUrl || '').trim(),
+          createdAt: String(snap.createdAt || new Date().toISOString()),
+        };
+        db.products.unshift(product);
+        dbMutated = true;
+      }
+
       if (!product) continue;
+
+      if (
+        rawItemImg &&
+        isLocalUploadPresent(rawItemImg) &&
+        (!product.imageUrl ||
+          !isLocalUploadPresent(product.imageUrl) ||
+          shouldHealProductImage(product.imageUrl, rawItemImg))
+      ) {
+        product.imageUrl = rawItemImg;
+        dbMutated = true;
+      }
+
+      const resolvedProductImg = pickValidImageUrl(
+        product.imageUrl,
+        product.image,
+        product.photo
+      );
+      const itemImageUrl =
+        resolvedProductImg && isLocalUploadPresent(resolvedProductImg)
+          ? resolvedProductImg
+          : rawItemImg && isLocalUploadPresent(rawItemImg)
+          ? rawItemImg
+          : resolvedProductImg || rawItemImg;
+
       if (!grouped[product.shopId]) grouped[product.shopId] = [];
-      grouped[product.shopId].push({ product, quantity });
+      grouped[product.shopId].push({ product, quantity, itemImageUrl });
+    }
+
+    if (dbMutated) {
+      saveDb(db);
     }
 
     const createdOrders: Order[] = [];
@@ -830,15 +1223,18 @@ async function startServer() {
         shopName: shop.name,
         shopMobile: shop.mobile,
         shopAddress: `${shop.address}, ${shop.city}`,
-        customerName: String(customerName).trim(),
-        customerMobile: validation.normalizedMobile,
-        customerAddress: String(customerAddress).trim(),
+        customerName: validation.trimmedName,
+        customerMobile: normalizedMobile,
+        customerAddress: validation.trimmedAddress,
         items: shopItems.map((entry) => ({
           productId: entry.product.id,
           name: entry.product.name,
+          category: entry.product.category,
           price: entry.product.price,
           quantity: entry.quantity,
-          imageUrl: entry.product.imageUrl,
+          imageUrl: entry.itemImageUrl,
+          image: entry.itemImageUrl,
+          photo: entry.itemImageUrl,
         })),
         subtotal,
         deliveryFee,
@@ -867,16 +1263,26 @@ async function startServer() {
       db.orders.unshift(order);
     }
 
-    // Also save/update customer's default delivery address upon checkout
-    const custIdx = db.customers.findIndex(
-      (c) => normalizeMobile(c.mobile) === validation.normalizedMobile
-    );
-    if (custIdx >= 0) {
-      db.customers[custIdx] = {
-        ...db.customers[custIdx],
-        name: String(customerName).trim(),
-        address: String(customerAddress).trim(),
-      };
+    // Also save/update customer's default delivery address upon checkout when linked
+    if (normalizedMobile) {
+      const custIdx = db.customers.findIndex(
+        (c) => normalizeMobile(c.mobile) === normalizedMobile
+      );
+      if (custIdx >= 0) {
+        db.customers[custIdx] = {
+          ...db.customers[custIdx],
+          name: validation.trimmedName,
+          address: validation.trimmedAddress,
+        };
+      } else {
+        db.customers.push({
+          id: `cust-${crypto.randomBytes(4).toString('hex')}`,
+          name: validation.trimmedName,
+          mobile: normalizedMobile,
+          address: validation.trimmedAddress,
+          createdAt: now,
+        });
+      }
     }
 
     saveDb(db);
@@ -896,7 +1302,7 @@ async function startServer() {
     const idx = db.orders.findIndex(
       (o) =>
         o.id === req.params.orderId &&
-        normalizeMobile(o.customerMobile) === mobile
+        (!o.customerMobile || normalizeMobile(o.customerMobile) === mobile)
     );
     if (idx < 0) {
       res.status(404).json({ error: 'Order not found for this customer.' });
@@ -929,6 +1335,69 @@ async function startServer() {
     );
     if (custIdx >= 0) {
       db.customers[custIdx].address = check.trimmed;
+    }
+
+    saveDb(db);
+    res.json({ order });
+  });
+
+  // Customer Cancels Order with Reason (allowed until Out for Delivery / Delivered)
+  app.post('/api/orders/:orderId/cancel', (req, res) => {
+    const mobile = normalizeMobile(String(req.body?.customerMobile ?? ''));
+    const reasonCheck = validateCancelOrderInput({
+      reason: String(req.body?.reason ?? ''),
+    });
+    if (!reasonCheck.valid || !reasonCheck.trimmedReason) {
+      res.status(400).json({ error: reasonCheck.error });
+      return;
+    }
+
+    const db = loadDb();
+    const idx = db.orders.findIndex(
+      (o) =>
+        o.id === req.params.orderId &&
+        (!o.customerMobile || normalizeMobile(o.customerMobile) === mobile)
+    );
+    if (idx < 0) {
+      res.status(404).json({ error: 'Order not found for this customer.' });
+      return;
+    }
+
+    const order = db.orders[idx];
+    if (!canCancelOrder(order.currentStage)) {
+      res.status(400).json({
+        error:
+          order.currentStage === 'cancelled'
+            ? 'This order is already cancelled.'
+            : 'Order can no longer be cancelled once it is out for delivery or delivered.',
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    order.currentStage = 'cancelled';
+    order.cancellationReason = reasonCheck.trimmedReason;
+    order.cancelledAt = now;
+    order.cancelledBy = 'customer';
+    order.updatedAt = now;
+    order.trackingHistory.push({
+      id: `trk-${crypto.randomBytes(3).toString('hex')}`,
+      stage: 'cancelled',
+      location: order.currentLocation,
+      courierName: order.courierName,
+      courierMobile: order.courierMobile,
+      note: `Cancelled by customer · Reason: ${reasonCheck.trimmedReason}`,
+      updatedAt: now,
+    });
+
+    // Restore stock for cancelled items
+    for (const item of order.items) {
+      const prod = db.products.find((p) => p.id === item.productId);
+      if (prod) {
+        prod.stock =
+          Math.max(0, Number(prod.stock) || 0) +
+          Math.max(1, Number(item.quantity) || 1);
+      }
     }
 
     saveDb(db);
@@ -1008,6 +1477,12 @@ async function startServer() {
 
       const now = new Date().toISOString();
       const order = db.orders[idx];
+      if (order.currentStage === 'cancelled') {
+        res.status(400).json({
+          error: 'This order was cancelled by the customer and cannot be updated.',
+        });
+        return;
+      }
       const nextStage = stage as DeliveryStage;
       const nextLocation = String(location).trim();
       const nextCourierName = String(courierName || order.courierName || 'Shop Rider').trim();
